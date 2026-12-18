@@ -21,6 +21,7 @@
     ./features/bitwarden
     ./features/rclone
     ./features/desktop/common
+    ./features/desktop/calibre.nix
     ./features/desktop/dark-theme.nix
     ./features/desktop/fcitx5.nix
     ./features/desktop/hyprlock.nix
