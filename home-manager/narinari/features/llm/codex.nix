@@ -33,11 +33,11 @@ let
     "config.toml" = ''
       # Codex CLI 設定 (Tailscale Aperture 経由)
       #
-      # デフォルトは coding 用 qwen3.8 (hail-mary on MLX, Aperture 経由)。
-      # 他用途は profile を明示すること: `codex --profile local_gemma4 ...`
+      # デフォルトは coding 用 qwen4 (hail-mary on MLX, Aperture 経由)。
+      # 他モデルは profile を明示すること: `codex --profile local_qwen3_8_coding ...`
       # Claude Code の codex-implement skill から呼ばれる主要経路でもある
       # (関連: docs/codex-implement-claude-bridge.md)
-      model = "qwen3.8:27b-mlx"
+      model = "qwen4:35b-a3b-dflash2-nvfp4"
       model_provider = "tailscale-aperture"
       model_context_window = 262144
 
@@ -81,10 +81,13 @@ let
     };
 
     # 実装委譲用のメイン profile (Claude codex-implement skill から呼ばれる主用途)
-    "local_qwen3_8_coding.config.toml" = mkProfile "qwen3.8:27b-mlx";
+    "local_qwen4_coding.config.toml" = mkProfile "qwen4:35b-a3b-dflash2-nvfp4";
 
-    # フォールバック: 汎用対話 / 指示追従重視のとき
-    "local_gemma4.config.toml" = mkProfile "gemma4:26b-a4b-it-q8_0";
+    # DFlash2 draft なしの同一モデル (draft 起因の不具合切り分け用)
+    "local_qwen4_plain.config.toml" = mkProfile "qwen4:35b-a3b-nvfp4";
+
+    # フォールバック: qwen4 が使えないとき (旧既定の 27B dense)
+    "local_qwen3_8_coding.config.toml" = mkProfile "qwen3.8:27b-mlx";
   };
 
   herdrIntegrations = pkgs.callPackage ../../../../pkgs/herdr-integrations { };

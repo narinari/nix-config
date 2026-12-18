@@ -8,8 +8,8 @@ let
   #   OLLAMA_KEEP_ALIVE        khali Hermes の約 1 時間周期ジョブが毎回 cold-load
   #                            (27B で ~10s + cold prefill) を払わないよう 24h 常駐。
   #                            aperture 経由の cold-load 起因 502 の排除も兼ねる
-  #   OLLAMA_MAX_LOADED_MODELS 既定モデル (qwen3.8:27b-mlx 18GB) + fallback
-  #                            (gemma4:26b-a4b-it-q8_0 28GB) の 2 本まで。3 本同居は
+  #   OLLAMA_MAX_LOADED_MODELS 既定モデル (qwen4:35b-a3b-dflash2-nvfp4 ロード時 26GB) +
+  #                            fallback (qwen3.8:27b-mlx 18GB) の 2 本まで。3 本同居は
   #                            64GB (GPU 可視 48GiB) で Metal OOM 実績あり
   #
   # 設定しないもの:

@@ -2,7 +2,7 @@
 
 khali / hail-mary ホスト (narinari user, home-manager 管理) で動いている **Claude Code (Opus 4.7)** から、**設計済みの実装タスク** を手元の **codex CLI** に委譲し、生成された diff を Claude 自身がレビューして取り込む仕組み。
 
-実装の中核は Claude Code の `~/.claude/skills/codex-implement/SKILL.md`。SKILL 本文に「設計 → codex 委譲 → レビュー」のワークフローを書き、Bash 経由で `codex exec --json --profile local_qwen3_8_coding ...` を呼ぶ。
+実装の中核は Claude Code の `~/.claude/skills/codex-implement/SKILL.md`。SKILL 本文に「設計 → codex 委譲 → レビュー」のワークフローを書き、Bash 経由で `codex exec --json --profile local_qwen4_coding ...` を呼ぶ。
 
 関連ドキュメント:
 - 逆方向 (Hermes Agent → Claude Code Opus) のブリッジ: [`hermes-agent-claude-code-bridge.md`](./hermes-agent-claude-code-bridge.md)
@@ -15,7 +15,7 @@ narinari (claude code session)
     │
     │ Skill: codex-implement (~/.claude/skills/codex-implement/SKILL.md)
     │
-    ▼ Bash tool: codex exec --json --profile local_qwen3_8_coding -C <repo> "<spec>"
+    ▼ Bash tool: codex exec --json --profile local_qwen4_coding -C <repo> "<spec>"
 codex-cli (narinari user, $HOME/.codex/*.config.toml)
     │
     │ HTTP: http://ai/v1 (wire_api = "responses")
@@ -23,7 +23,7 @@ codex-cli (narinari user, $HOME/.codex/*.config.toml)
 Tailscale Aperture (Tailscale identity 認証, ダミー API key)
     │
     ▼
-hail-mary (Ollama, qwen3.8:27b-mlx on MLX backend)
+hail-mary (Ollama, qwen4:35b-a3b-dflash2-nvfp4 on MLX backend)
 ```
 
 実装場所:
@@ -39,7 +39,7 @@ Skill 内に明示されている 3 フェーズ:
 | Phase | 担当 | 内容 |
 |---|---|---|
 | 1. Design | Claude | Goal / Constraints / Interfaces / Acceptance / Out of scope を spec として書き出す。不明点は `AskUserQuestion` で確認 |
-| 2. Delegate | codex | `codex exec --json --profile local_qwen3_8_coding -C <repo> --sandbox workspace-write ...` で 1 回だけ実行 |
+| 2. Delegate | codex | `codex exec --json --profile local_qwen4_coding -C <repo> --sandbox workspace-write ...` で 1 回だけ実行 |
 | 3. Review | Claude | `git diff` + 7 項目の routine check (out-of-scope edits / type drift / test coverage / error handling / secret leakage / cross-platform / commit-message comments) |
 
 ## 使い方
@@ -69,8 +69,8 @@ khali / hail-mary 上の Claude / codex は aperture (`http://ai/v1`) 経由で 
 
 ```bash
 # hail-mary 側で
-ollama pull qwen3.8:27b-mlx
-ollama list | grep qwen3.8
+ollama pull qwen4:35b-a3b-dflash2-nvfp4
+ollama list | grep qwen4
 ```
 
 ### 2. nix-config を適用
@@ -88,8 +88,8 @@ home-manager switch --flake .#narinari@khali
 
 ```bash
 # codex 側
-grep '^model = ' ~/.codex/config.toml             # qwen3.8:27b-mlx になる
-cat ~/.codex/local_qwen3_8_coding.config.toml    # profile は独立ファイル (下記参照)
+grep '^model = ' ~/.codex/config.toml             # qwen4:35b-a3b-dflash2-nvfp4 になる
+cat ~/.codex/local_qwen4_coding.config.toml    # profile は独立ファイル (下記参照)
 ! grep -q '^\[profiles\.' ~/.codex/config.toml && echo "OK: legacy profile テーブルなし"
 
 # SKILL 側
@@ -99,21 +99,22 @@ head -10 ~/.claude/skills/codex-implement/SKILL.md
 ### 4. Aperture でモデルが見えるか
 
 ```bash
-curl -s http://ai/v1/models | jq -r '.data[].id' | grep -i qwen3.8
+curl -s http://ai/v1/models | jq -r '.data[].id' | grep -i qwen4
 ```
 
-出ない場合は手順 1 の `ollama pull` をやり直す。
+出ない場合は手順 1 の `ollama pull` をやり直し、aperture 管理画面でモデルのルートを追加する
+(aperture は新 tag を自動検出しない。未登録だと `no route found for model` になる)。
 
 ### 5. codex headless smoke
 
 ```bash
 # (a) read-only での返答テキスト確認
-codex exec --json --profile local_qwen3_8_coding --sandbox read-only --skip-git-repo-check \
+codex exec --json --profile local_qwen4_coding --sandbox read-only --skip-git-repo-check \
   -C /tmp "Say hi in Japanese in one short sentence." | tail -20
 
 # (b) workspace-write で 1 ファイル作成
 mkdir -p /tmp/codex-smoke && cd /tmp/codex-smoke && git init -q
-codex exec --profile local_qwen3_8_coding --sandbox workspace-write \
+codex exec --profile local_qwen4_coding --sandbox workspace-write \
   -C /tmp/codex-smoke --output-last-message /tmp/codex-last.md \
   "Create a file called hello.txt containing exactly the line: hello from qwen"
 cat hello.txt   # → "hello from qwen"
@@ -125,7 +126,7 @@ cat hello.txt   # → "hello from qwen"
 2. プロンプト: 「`codex-implement` skill で `main.py` に `def add(a: int, b: int) -> int` を実装し、`tests/test_add.py` を pytest 形式で追加してほしい。Out of scope: `requirements.txt`。」
 3. 期待:
    - Claude が Phase 1 spec を提示する
-   - Bash で `codex exec --json --profile local_qwen3_8_coding -C /tmp/codex-skill-e2e ...` を実行
+   - Bash で `codex exec --json --profile local_qwen4_coding -C /tmp/codex-skill-e2e ...` を実行
    - `main.py` + `tests/test_add.py` だけが変更される
    - Claude が Phase 3 review を返し `pytest` 実行可否に言及
 
@@ -135,9 +136,10 @@ cat hello.txt   # → "hello from qwen"
 
 | profile | model | 用途 |
 |---|---|---|
-| (profile なし = base config) | `qwen3.8:27b-mlx` | `--profile` を省いたときのデフォルト |
-| `local_qwen3_8_coding` | `qwen3.8:27b-mlx` | 実装委譲のメイン経路。`codex-implement` skill から呼ばれる |
-| `local_gemma4` | `gemma4:26b-a4b-it-q8_0` | 汎用対話 / 指示追従重視 (速度優先) |
+| (profile なし = base config) | `qwen4:35b-a3b-dflash2-nvfp4` | `--profile` を省いたときのデフォルト |
+| `local_qwen4_coding` | `qwen4:35b-a3b-dflash2-nvfp4` | 実装委譲のメイン経路。`codex-implement` skill から呼ばれる |
+| `local_qwen4_plain` | `qwen4:35b-a3b-nvfp4` | DFlash2 draft なしの同一モデル (draft 起因の不具合切り分け用) |
+| `local_qwen3_8_coding` | `qwen3.8:27b-mlx` | フォールバック (qwen4 が使えないとき。旧既定の 27B dense) |
 
 profile 切り替えは `codex --profile <name> ...` で都度指定。`~/.codex/config.toml` のトップレベル `model = ...` を書き換えるとデフォルトが変わる。
 
@@ -167,7 +169,7 @@ profile を足すときは `home-manager/narinari/features/llm/codex.nix` の `c
 
 ### Hermes 経路との関係
 
-Hermes Agent は逆方向 (`services.hermes-agent` → Claude Opus, hermes user) で動作する。本ドキュメントの経路は narinari user の対話セッション → 手元 codex (local qwen3.8) で、user / service / 認証経路がすべて分かれているため衝突しない。
+Hermes Agent は逆方向 (`services.hermes-agent` → Claude Opus, hermes user) で動作する。本ドキュメントの経路は narinari user の対話セッション → 手元 codex (local qwen4) で、user / service / 認証経路がすべて分かれているため衝突しない。
 
 将来 Hermes 経路と統合してマルチプロバイダー delegate にする構想は `hermes-agent-claude-code-bridge.md` の Future improvements 節に置いてある。
 
@@ -176,7 +178,7 @@ Hermes Agent は逆方向 (`services.hermes-agent` → Claude Opus, hermes user)
 | 症状 | 原因 | 対処 |
 |---|---|---|
 | `codex: error: connection refused` to `http://ai/v1` | aperture が落ちている / tailnet 外 | Tailscale 状況を確認、Claude には fallback せず素直に報告させる |
-| `model not found: qwen3.8:27b-mlx` | hail-mary 側で tag 未 pull | セットアップ手順 1 を再実行 / `--profile local_gemma4` で暫定運用 |
+| `model not found: qwen4:35b-a3b-dflash2-nvfp4` / `no route found for model` | hail-mary 側で tag 未 pull、または aperture にルート未登録 | セットアップ手順 1・4 を再実行 / `--profile local_qwen3_8_coding` で暫定運用 |
 | `--profile <name> cannot be used while ... contains legacy [profiles.<name>]` (かつ exit 0) | `config.toml` に旧形式の `[profiles.*]` が残っている | 「profile は独立ファイル方式」節を参照。`codex.nix` の `codexFiles` に profile を移す |
 | codex hangs 5 min 超 | 初回ロード / context 過大 | `timeout 300 codex exec ...` で wrap、spec を縮めて再投入 |
 | `--json` が空 / 非 JSON 出力 | codex-cli が 0.130 未満 | `codex --version` 確認、`inputs.codex-cli-nix` 更新 |
@@ -196,8 +198,7 @@ Hermes Agent は逆方向 (`services.hermes-agent` → Claude Opus, hermes user)
 
 ### モデル選択の自動化
 
-- aperture `/v1/models` を skill 内で叩いて、`qwen3.8` が無ければ `gemma4` に自動フォールバック
-- task サイズに応じた `gemma4` (small) / `qwen3_8_coding` (large) の routing
+- aperture `/v1/models` を skill 内で叩いて、`qwen4` が無ければ `qwen3.8` に自動フォールバック
 
 ### Hermes 経路との統合
 

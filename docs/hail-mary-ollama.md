@@ -37,7 +37,7 @@ GUI app は shell の env を引き継がないため、`home.sessionVariables` 
 |---|---|---|---|
 | `OLLAMA_HOST` | `0.0.0.0:11434` | Tailscale / aperture から到達できるよう全 IF で listen | ○ (server 設定) |
 | `OLLAMA_KEEP_ALIVE` | `24h` | Hermes の約 1 時間周期ジョブが毎回 cold-load (~10s + cold prefill) を払わないよう常駐。aperture 経由の cold-load 起因 502 も排除 | ○ |
-| `OLLAMA_MAX_LOADED_MODELS` | `2` | 既定 `qwen3.8:27b-mlx` (18GB) + fallback `gemma4:26b-a4b-it-q8_0` (28GB) まで。3 本同居は 64GB (GPU 可視 48GiB) で Metal OOM 実績あり | ○ |
+| `OLLAMA_MAX_LOADED_MODELS` | `2` | 既定 `qwen4:35b-a3b-dflash2-nvfp4` (ロード時 26GB) + fallback `qwen3.8:27b-mlx` (18GB) まで。3 本同居は 64GB (GPU 可視 48GiB) で Metal OOM 実績あり | ○ |
 
 **意図的に設定していないもの**
 
@@ -81,7 +81,7 @@ pkill -x Ollama && sleep 3 && open -a Ollama   # osascript quit は拒否され�
 
 ## モデル tag の選定
 
-### 既定: `qwen3.8:27b-mlx` (MLX 4bit = nvfp4, 18GB)
+### 旧既定 (〜2026-12-18、現 fallback): `qwen3.8:27b-mlx` (MLX 4bit = nvfp4, 18GB)
 
 M1 Max の decode はメモリ帯域 (400GB/s) 律速。27.8B dense の重みを 1 token ごとに読むため、
 **8bit (mxfp8, 32GB) では約 14 tok/s が理論上限**、4bit で約 2 倍の余地がある。
@@ -103,6 +103,33 @@ Q4 系の品質低下は Terminal-Bench 等で BF16 とほぼ同等という評�
 - 速度最優先の用途には `qwen3.6:35b-mlx` (MoE, 58 tok/s) が 4 倍速い。品質は 27B dense 優位。
 - thinking は既定 `medium`。1 リクエスト 1 分超の大半は thinking 700〜1000 tok の生成。
   品質に寄与するため現状維持 (必要なら client 側で `think` を下げる)。
+
+### 既定 (codex / Hermes 共通): `qwen4:35b-a3b-dflash2-nvfp4` (2026-12-18〜)
+
+Qwen4-35B-A3B (MoE, active 3B, マルチモーダル, 1M context) の MLX 4bit 版 + DFlash2 draft。
+ディスク 36GB、ロード時 26GB。codex (`codex.nix` の base config と `local_qwen4_coding` profile) と Hermes
+(`hosts/khali/hermes-agent.nix` の `model.default` と daily-podcast の SCORE / SUMMARIZE) が
+この tag を使う。モデル切替による Metal OOM を避けるため 1 本に統一している。
+
+実測 (2026-12-18, `/api/generate`, warm, gen tok/s。prefill は約 8.3k tok の長プロンプト):
+
+| tag | 短プロンプト (thinking) | 長プロンプト後 | コード (`think: false`) | 散文 (`think: false`) | prefill | cold load |
+|---|---|---|---|---|---|---|
+| `qwen3.8:27b-mlx` | 20 | 26 | 34 | — | 144 | 2.5 s |
+| `qwen4:35b-a3b-nvfp4` | 50 | 41〜48 | 57 | 50 | 481 | 3.7〜4.6 s |
+| `qwen4:35b-a3b-dflash2-nvfp4` | 50 | 62 | **100** | 41 | 546 | 4.7 s |
+
+- `dflash2` tag は素の nvfp4 と重みを全共有し (35.9GB)、RadixArk の DFlash2 draft モデル
+  (5 層, 0.79GB) を足しただけ。追加ディスクは 0.8GB、ロード時 +1GB。DFlash は小さな拡散
+  draft が 8 token のブロックを一括で予測し本体が検証する speculative decoding で、
+  出力分布は変わらない。draft が当たりやすいコードでは約 1.75x、散文では逆に約 0.8x。
+- codex はコード生成が主なので `dflash2` を既定にする。素の nvfp4 は `local_qwen4_plain`
+  profile で残す (散文中心の用途、draft 起因の不具合切り分け用)。両 tag とも aperture にルート登録済み。
+- 日本語出力に中国語の字や英単語が混ざることがある (採点の試行で「使い胜ち」「reporting」を確認)。
+  podcast 要約の読み上げ品質に響くなら Hermes だけ `qwen3.8:27b-mlx` に戻す。
+- thinking は既定で有効。`num_predict` が小さいと thinking だけで尽きて本文が空になる。
+- `35b-a3b-mlx-bf16` は 113.7GB で 64GB 機では不可。
+- gemma4 系 4 tag と `qwen3.6:35b-a3b-coding-mxfp8` は未使用のため 2026-12-18 に削除 (約 95GB 回収)。
 
 ### Qwen3.8-Flash-Next (125B-A6B) は見送り (2026-10 判断)
 
