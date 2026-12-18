@@ -16,6 +16,11 @@ from . import llm
 
 logger = logging.getLogger(__name__)
 
+# 出力 (summary_ja + takeaway_ja) は 200〜400 token だが、qwen 系は thinking を
+# 先に 600〜1000 token (27B dense では 2000 超も) 生成し、max_tokens はその分も数える。
+# 600 では thinking だけで枠を使い切り content が空になっていた (2026-12-18 実測)。
+SUMMARIZE_MAX_TOKENS = 4000
+
 
 def summarize_each(
     selected: list[dict[str, Any]],
@@ -80,5 +85,5 @@ def _ask_llm(
         messages,
         model=cfg.summarize_model(),
         temperature=0.3,
-        max_tokens=600,
+        max_tokens=SUMMARIZE_MAX_TOKENS,
     )
