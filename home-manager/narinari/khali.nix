@@ -37,6 +37,7 @@
   # 両 WM (Hyprland / niri) で共有するユーティリティ。
   home.packages = with pkgs; [
     wl-clipboard # Wayland クリップボード
+    trash-cli # ゴミ箱 (~/.local/share/Trash) の操作。niri / Noctalia には空にする手段が無い
 
     vlc # メディアプレイヤー (VAAPI は hosts/khali/default.nix の hardware.graphics で有効)
 
