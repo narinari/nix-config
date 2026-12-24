@@ -57,9 +57,13 @@
     # tarball download (github: type) は repo サイズ (~173MB) で truncate するため
     # git+https を使用して shallow clone を許可する
     hermes-agent = {
-      url = "git+https://github.com/NousResearch/hermes-agent?ref=refs/tags/v0.23.0&submodules=1";
+      url = "git+https://github.com/NousResearch/hermes-agent?ref=refs/tags/v1.0.8&submodules=1";
       inputs = {
-        nixpkgs.follows = "nixpkgs";
+        # nixpkgs は follows しない (上流が lock した nixpkgs でビルドする)。
+        # 上流の nix/pm-packages.nix は `patchelf` に 0.19.2 用のパッチを当てるが、
+        # こちらの nixpkgs (2026-12 以降) では `patchelf` が 0.15.2 に戻っておりパッチが
+        # 当たらずビルドできない。上流が検証した組み合わせに任せる。hermes 用に
+        # nixpkgs 由来の依存が store に二重に入る点は許容する。
         # 上流 v2026.8.31 が nix/checks.nix 専用に home-manager input を追加したため、
         # follows を付けて二重の home-manager / nixpkgs が lock に入るのを防ぐ。
         home-manager.follows = "home-manager";

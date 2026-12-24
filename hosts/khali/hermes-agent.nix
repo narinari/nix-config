@@ -307,6 +307,13 @@ in
       # v0.22.0 で既定が true (終了から 90 日超のセッションを自動削除) になった。
       # 従来どおり履歴を残す。
       sessions.auto_prune = false;
+
+      # v1.0.x で、起動時に default catalog plugin (google / qqbot / weixin 等) を
+      # $HERMES_HOME/plugins/ へ git clone し config.yaml を書き換える処理が入った
+      # (hermes_cli/default_plugins.py、上流 issue #174439)。Nix 管理の home を
+      # 上流の可変チェックアウトで汚さないよう止める。plugin は plugins.enabled の
+      # Nix 管理分だけを使う。
+      security.allow_lazy_installs = false;
     };
 
     extraPackages = [
