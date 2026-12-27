@@ -213,6 +213,19 @@
         type = "ed25519";
       }
     ];
+
+    # ProtoArc EM06 を WebHID (https://hub.protoarc.com/) から設定できるようにする。
+    # uaccess タグは 73-seat-late.rules より前に付けないと ACL が付与されないため、
+    # extraRules (99-local.rules) ではなく 70- のルールファイルとして配置する。
+    udev.packages = [
+      (pkgs.writeTextFile {
+        name = "protoarc-em06-udev-rules";
+        destination = "/etc/udev/rules.d/70-protoarc-em06.rules";
+        text = ''
+          KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="260d", ATTRS{idProduct}=="1254", TAG+="uaccess"
+        '';
+      })
+    ];
   };
 
   # tailscaled は admin DNS panel から push される split DNS (ts.net → 199.247.155.53)
